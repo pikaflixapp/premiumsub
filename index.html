@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PikaHub Premium</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{
+      font-family:Poppins,sans-serif;
+      background:#0d0d0d;
+      color:white;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      min-height:100vh;
+      padding:20px;
+      background-image: linear-gradient(to bottom, #1a1a2e, #0d0d0d);
+    }
+    .box{
+      background:#1a1a1a;
+      padding:25px;
+      border-radius:12px;
+      width:350px;
+      box-shadow:0 0 20px rgba(255,0,87,0.3);
+      text-align:center;
+      border:1px solid #ff0057;
+    }
+    input{
+      padding:12px;
+      margin:8px 0;
+      border-radius:8px;
+      border:none;
+      width:90%;
+      text-align:center;
+      background:#333;
+      color:white;
+    }
+    button{
+      padding:12px 20px;
+      margin:10px 5px;
+      border:none;
+      border-radius:8px;
+      cursor:pointer;
+      background:linear-gradient(45deg,#ff0057,#ff7b00);
+      color:white;
+      font-weight:bold;
+      transition:0.3s;
+    }
+    button:hover{transform:scale(1.02);}
+    #plans button{width:90%;margin:5px 0;}
+    .upi-btn{
+      background:#4CAF50;
+      color:white;
+      padding:14px;
+      border-radius:10px;
+      margin:15px 0;
+      width:90%;
+      font-size:18px;
+      font-weight:bold;
+    }
+    .app-link-btn{
+      background:#2196F3;
+      color:white;
+      padding:10px;
+      border-radius:8px;
+      margin:8px 0;
+      width:90%;
+      font-size:15px;
+    }
+    .error-msg{margin-top:5px;color:#f44336;font-weight:bold;}
+    .note{color:#ff9800;font-size:13px;margin:8px 0;font-weight:bold;}
+    .success-msg{color:#00ff88;font-size:14px;margin:10px 0;font-weight:bold;}
+    .preview-img{max-width:100%;margin-top:10px;border-radius:8px;cursor:pointer;}
+    .upload-btn{background:#333;color:white;padding:8px 12px;border-radius:6px;font-size:12px;}
+    .hidden{display:none;}
+    .status-pending{color:#ff9800;}
+    .status-rejected{color:#f44336;}
+    .status-verified{color:#4CAF50;}
+    .modal{
+      position:fixed;top:0;left:0;width:100%;height:100%;
+      background:rgba(0,0,0,0.95);display:flex;justify-content:center;align-items:center;
+      z-index:1000;opacity:0;pointer-events:none;transition:opacity 0.3s;
+    }
+    .modal.active{opacity:1;pointer-events:all;}
+    .modal img{max-width:90%;max-height:90%;border-radius:10px;}
+  </style>
+</head>
+<body>
+
+<div class="box">
+  <h2>PikaHub Premium</h2>
+
+  <!-- LOGIN -->
+  <div id="login-box">
+    <input type="email" id="email" placeholder="Email"><br>
+    <input type="password" id="password" placeholder="Password"><br>
+    <button id="loginBtn">Login</button>
+    <button id="signupBtn">Signup</button>
+    <p class="error-msg" id="loginError"></p>
+  </div>
+
+  <!-- PREMIUM -->
+  <div id="premium-box" style="display:none;">
+    <h3 id="statusText">Choose Plan</h3>
+
+    <div id="plans" style="display:none;">
+      <button onclick="choosePlan('monthly', 10)">Monthly ₹10</button>
+      <button onclick="choosePlan('sixMonths', 50)">6 Months ₹50</button>
+      <button onclick="choosePlan('yearly', 100)">Yearly ₹100</button>
+    </div>
+
+    <div id="paymentForm" style="display:none;">
+      <p><strong>Pay via UPI</strong></p>
+
+      <div id="upiSection"></div>
+
+      <div id="successSection" class="hidden">
+        <p class="success-msg">Payment Done! Screenshot bhejo</p>
+        <input type="text" id="userName" placeholder="Your Name">
+        <input type="text" id="userPhone" placeholder="Phone Number">
+        <div style="margin:10px 0;">
+          <input type="file" id="screenshotInput" accept="image/*" style="display:none;">
+          <button class="upload-btn" onclick="document.getElementById('screenshotInput').click()">Select Screenshot</button>
+          <p id="fileName" style="font-size:12px;color:#aaa;"></p>
+          <img id="preview" class="preview-img" style="display:none;">
+        </div>
+        <button id="submitPaymentBtn">Send to Admin</button>
+      </div>
+    </div>
+
+    <p id="profileEmail"></p>
+    <p class="status-msg" id="txnStatusMsg" style="color:#00ff88;"></p>
+    <p class="remarks-msg" id="adminRemarks" style="color:#ffbb00;"></p>
+    <button id="logoutBtn">Logout</button>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, updateDoc, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyChSpUU5vmV7NTjUKM1ssq-uXqGhQCpGyE",
+  authDomain: "ytverify-af361.firebaseapp.com",
+  projectId: "ytverify-af361",
+  storageBucket: "ytverify-af361.appspot.com",
+  messagingSenderId: "1092455578147",
+  appId: "1:1092455578147:web:b720a878f5f718b7a94f96"
+};
+
+const TELEGRAM_BOT_TOKEN = "7649481939:AAEJnU6eTT7X01PwGEO77nUit-zpmVW03MU";
+const TELEGRAM_CHAT_ID = "1115177521";
+const UPI_ID = "pikastoreajay@fam";  // YOUR UPI ID
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let selectedPlan = null;
+let selectedAmount = 0;
+let paymentInProgress = false;
+
+// DOM
+const loginBox = document.getElementById("login-box");
+const premiumBox = document.getElementById("premium-box");
+const plansDiv = document.getElementById("plans");
+const paymentForm = document.getElementById("paymentForm");
+const upiSection = document.getElementById("upiSection");
+const successSection = document.getElementById("successSection");
+const profileEmail = document.getElementById("profileEmail");
+const loginError = document.getElementById("loginError");
+
+// LOGIN / SIGNUP / LOGOUT
+document.getElementById("loginBtn").onclick = async () => {
+  const email = document.getElementById("email").value.trim();
+  const pass = document.getElementById("password").value;
+  loginError.innerText = "";
+  if (!email || !pass) return loginError.innerText = "Fill both";
+
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (err) {
+    loginError.innerText = err.code === "auth/wrong-password" ? "Wrong password" : "Error: " + err.message;
+  }
+};
+
+document.getElementById("signupBtn").onclick = async () => {
+  const email = document.getElementById("email").value.trim();
+  const pass = document.getElementById("password").value;
+  loginError.innerText = "";
+  if (!email || pass.length < 6) return loginError.innerText = "Valid email + 6+ char password";
+
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, pass);
+    await setDoc(doc(db, "users", cred.user.uid), {
+      email, name: "", phone: "", isPremium: false, plan: null, expiry: null,
+      telegramMessageId: null, txnStatus: "pending", remarks: "New user"
+    });
+  } catch (err) {
+    loginError.innerText = err.code === "auth/email-already-in-use" ? "Email already used" : "Signup failed";
+  }
+};
+
+document.getElementById("logoutBtn").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    loginBox.style.display = "none";
+    premiumBox.style.display = "block";
+    profileEmail.innerText = "Logged in: " + user.email;
+    await checkUser(user);
+    listenUserDoc(user.uid);
+  } else {
+    loginBox.style.display = "block";
+    premiumBox.style.display = "none";
+  }
+});
+
+async function checkUser(user) {
+  const ref = doc(db, "users", user.uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    await setDoc(ref, { email: user.email, name: "", phone: "", isPremium: false, plan: null, expiry: null, telegramMessageId: null, txnStatus: "pending", remarks: "New" });
+  }
+}
+
+function listenUserDoc(uid) {
+  onSnapshot(doc(db, "users", uid), (snap) => {
+    const data = snap.data() || {};
+    if (data.isPremium && data.expiry && new Date(data.expiry) > new Date()) {
+      window.location.href = "go:home";
+    } else {
+      showPaymentForm();
+    }
+    document.getElementById("txnStatusMsg").innerText = data.txnStatus || "";
+    document.getElementById("adminRemarks").innerText = data.remarks || "";
+  });
+}
+
+function showPaymentForm() {
+  if (selectedPlan) {
+    plansDiv.style.display = "none";
+    paymentForm.style.display = "block";
+    showUPIOptions();
+  } else {
+    document.getElementById("statusText").innerText = "Choose plan";
+    plansDiv.style.display = "block";
+    paymentForm.style.display = "none";
+  }
+}
+
+window.choosePlan = (plan, amount) => {
+  selectedPlan = plan;
+  selectedAmount = amount;
+  updateDoc(doc(db, "users", auth.currentUser.uid), { plan, txnStatus: "pending" });
+  showPaymentForm();
+};
+
+// PAYMENT OPTIONS
+function showUPIOptions() {
+  upiSection.innerHTML = `
+    <p class="note">PhonePe/Google Pay se payment नहीं होगा!</p>
+    <p style="font-size:14px;color:#fff;">Sirf Navi या Super.money use karo</p>
+
+    <button onclick="payWithNavi()" class="upi-btn">Pay ₹${selectedAmount} via Navi</button>
+    <button onclick="payWithSuper()" class="upi-btn">Pay ₹${selectedAmount} via Super.money</button>
+
+    <p style="font-size:12px;color:#aaa;margin:10px 0;">App nahi hai?</p>
+    <button onclick="window.open('https://r.navi.com/d7cbaB')" class="app-link-btn">Download Navi</button>
+    <button onclick="window.open('https://link.super.money/auPqSLWe6Xb')" class="app-link-btn">Download Super.money</button>
+  `;
+}
+
+// PAY VIA NAVI (100% PAYMENT)
+window.payWithNavi = () => {
+  if (paymentInProgress) return;
+  paymentInProgress = true;
+
+  const tn = encodeURIComponent(`PikaHub ${selectedPlan} Premium`);
+  const upiLink = `upi://pay?pa=${UPI_ID}&pn=PikaHub&am=${selectedAmount}&cu=INR&tn=${tn}`;
+  const intentLink = `intent:${upiLink}#Intent;package=com.naviapp;end`;
+
+  window.location.href = intentLink;
+  setTimeout(() => {
+    upiSection.classList.add("hidden");
+    successSection.classList.remove("hidden");
+    paymentInProgress = false;
+  }, 3000);
+};
+
+// PAY VIA SUPER.MONEY (100% PAYMENT)
+window.payWithSuper = () => {
+  if (paymentInProgress) return;
+  paymentInProgress = true;
+
+  const tn = encodeURIComponent(`PikaHub ${selectedPlan} Premium`);
+  const upiLink = `upi://pay?pa=${UPI_ID}&pn=PikaHub&am=${selectedAmount}&cu=INR&tn=${tn}`;
+  const intentLink = `intent:${upiLink}#Intent;package=money.super.payments;end`;
+
+  window.location.href = intentLink;
+  setTimeout(() => {
+    upiSection.classList.add("hidden");
+    successSection.classList.remove("hidden");
+    paymentInProgress = false;
+  }, 3000);
+};
+
+// SCREENSHOT
+document.getElementById("screenshotInput").onchange = (e) => {
+  const file = e.target.files[0];
+  if (file) {
+    document.getElementById("fileName").innerText = file.name;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      document.getElementById("preview").src = ev.target.result;
+      document.getElementById("preview").style.display = "block";
+    };
+    reader.readAsDataURL(file);
+  }
+};
+
+// SUBMIT TO TELEGRAM
+document.getElementById("submitPaymentBtn").onclick = async () => {
+  const name = document.getElementById("userName").value.trim();
+  const phone = document.getElementById("userPhone").value.trim();
+  const file = document.getElementById("screenshotInput").files[0];
+  if (!name || !phone || !file) return alert("Fill all fields");
+
+  const form = new FormData();
+  form.append("chat_id", TELEGRAM_CHAT_ID);
+  form.append("photo", file);
+  form.append("caption", `PikaHub Payment\nPlan: ${selectedPlan}\nAmount: ₹${selectedAmount}\nName: ${name}\nPhone: ${phone}\nEmail: ${auth.currentUser.email}\nUPI: ${UPI_ID}`);
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.description);
+
+    await updateDoc(doc(db, "users", auth.currentUser.uid), {
+      name, phone, telegramMessageId: json.result.message_id,
+      txnStatus: "pending", remarks: `Sent! View: t.me/c/${TELEGRAM_CHAT_ID.replace('-100','')}/${json.result.message_id}`
+    });
+    alert("Screenshot sent! Admin will verify.");
+  } catch (e) {
+    alert("Failed: " + e.message);
+  }
+};
+</script>
+
+</body>
+</html>
